@@ -1,0 +1,74 @@
+# Pilha
+
+Bateria do mouse, do controle, do fone e da caixa de som na bandeja do Windows.
+
+![Painel de silhuetas, lista compacta e configurações do Pilha](docs/telas.png)
+
+## O que faz
+
+- Mostra a carga no ícone ao lado do relógio: só a mais baixa ou todas em barrinhas.
+- Abre um painel com todos os aparelhos, em silhuetas ou em lista compacta.
+- Avisa uma vez por descarga quando a bateria chega a 10%, 15%, 20% ou 30%.
+- Guarda a última leitura dos aparelhos desconectados.
+- Pode iniciar com o Windows.
+
+O Pilha não acessa a internet e não envia comandos de escrita aos aparelhos. Sem leitura válida, ele mostra "–" em vez de estimar.
+
+## Aparelhos
+
+| Aparelho | Conexão |
+|---|---|
+| Attack Shark X11 | Receptor 2,4 GHz ou cabo |
+| DualSense e DualSense Edge | USB ou Bluetooth |
+| Fones, caixas e outros | Bluetooth, se informarem a bateria ao Windows |
+
+- O DualSense informa a carga em degraus de 10 pontos: 5%, 15%, 25%...
+- Por Bluetooth, o DualSense pode começar em um modo simples, sem bateria. Nesse caso, o Pilha lê um relatório que muda o controle para o modo completo. Se algum jogo estranhar, desligue e ligue o controle.
+- O X11 não envia nada enquanto dorme. O painel mantém a última leitura e mostra quando ela foi feita.
+
+## Compilar
+
+Você precisa do [Rust](https://rustup.rs) 1.88 ou mais novo e das ferramentas de compilação C++ do Visual Studio.
+
+```powershell
+git clone https://github.com/Delazero/pilha.git
+cd pilha
+cargo build --release
+```
+
+O executável fica em `target\release\pilha.exe`. Ele não precisa de instalação: coloque-o em uma pasta fixa e abra.
+
+## Usar
+
+- **Clique esquerdo no ícone:** abre ou fecha o painel.
+- **Clique direito no ícone:** Atualizar agora, Configurações e Sair.
+- **Teclado, com o painel aberto:** Tab, Enter ou Espaço, setas para rolar e Esc para fechar.
+
+`pilha.exe --listar` mostra no terminal as leituras e os bytes recebidos, o que ajuda a investigar um aparelho que não aparece.
+
+### O ícone não aparece
+
+O Windows pode escondê-lo na setinha ao lado do relógio. Arraste-o de lá para a barra ou, no Windows 11, ative o Pilha em Configurações > Personalização > Barra de tarefas > Outros ícones da bandeja do sistema.
+
+### O aviso não aparece
+
+Veja se o "Não incomodar" do Windows está ligado. Ele impede que as notificações apareçam na tela.
+
+### O Windows mostra um alerta ao abrir
+
+O executável não tem assinatura digital, então o SmartScreen pode mostrar "O Windows protegeu o computador". Se você mesmo compilou o Pilha ou confia em quem o enviou, clique em **Mais informações** e em **Executar assim mesmo**.
+
+## Onde ficam os dados
+
+As configurações e a última leitura ficam em `%APPDATA%\Pilha`. Para remover o Pilha, desligue "Iniciar com o Windows", saia do app e apague o executável e essa pasta.
+
+## Desenvolver
+
+```powershell
+cargo test
+cargo clippy --all-targets -- -D warnings
+```
+
+## Licenças de terceiros
+
+O Pilha usa a fonte Outfit e adapta partes do projeto BatTray. Os avisos estão em [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
