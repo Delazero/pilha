@@ -6,7 +6,7 @@ use windows::Win32::System::Time::{
 };
 
 use crate::modelo::Tipo;
-use crate::nucleo::{Item, Situacao};
+use crate::nucleo::{Aviso, Item, Situacao};
 
 const DIA: i64 = 24 * 60 * 60;
 /// Diferença entre 1601 (FILETIME) e 1970, em segundos.
@@ -114,9 +114,38 @@ pub fn dica(itens: &[Item]) -> String {
     }
 }
 
+/// Texto da notificação: "Fone com 12%. Carregue logo."
+pub fn aviso(avisos: &[Aviso]) -> String {
+    let aparelhos: String = avisos
+        .iter()
+        .map(|aviso| format!("{} com {}%. ", aviso.tipo.texto(), aviso.porcentagem))
+        .collect();
+    format!("{aparelhos}Carregue logo.")
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn aviso_junta_os_aparelhos_da_mesma_leitura() {
+        let fone = Aviso {
+            tipo: Tipo::Fone,
+            porcentagem: 12,
+        };
+        let mouse = Aviso {
+            tipo: Tipo::Mouse,
+            porcentagem: 9,
+        };
+        assert_eq!(
+            aviso(std::slice::from_ref(&fone)),
+            "Fone com 12%. Carregue logo."
+        );
+        assert_eq!(
+            aviso(&[fone, mouse]),
+            "Fone com 12%. Mouse com 9%. Carregue logo."
+        );
+    }
 
     #[test]
     fn tempo_relativo_usa_o_dia_local() {

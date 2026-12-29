@@ -58,32 +58,38 @@ impl Monitor {
         thread::spawn(move || {
             let mut estado = Estado::carregar(&pasta);
             let mut proxima = Instant::now();
+            // Última leitura feita e a hora dela.
+            let mut ultima: Option<(Vec<Aparelho>, u64)> = None;
             loop {
                 // Com o prazo vencido, ainda devolve primeiro os pedidos na fila. Assim, vários
                 // pedidos feitos durante uma leitura viram uma leitura só.
                 match pedidos.recv_timeout(proxima.saturating_duration_since(Instant::now())) {
-                    Ok(Pedido::Atualizar) => proxima = Instant::now(),
-                    Ok(Pedido::Limite(novo)) => {
-                        limite = novo;
+                    Ok(Pedido::Atualizar) => {
                         proxima = Instant::now();
+                        continue;
                     }
                     Ok(Pedido::DispositivosMudaram) => {
                         proxima = proxima.min(Instant::now() + tempos.agrupar);
+                        continue;
                     }
+                    // Reavalia o que já foi lido, para a mudança valer na hora.
+                    Ok(Pedido::Limite(novo)) => limite = novo,
                     Err(RecvTimeoutError::Disconnected) => return,
                     Err(RecvTimeoutError::Timeout) => {
-                        let aparelhos = ler();
-                        let salvo = estado.clone();
-                        let (itens, avisos) =
-                            nucleo::aplicar(&mut estado, &aparelhos, limite, agora());
-                        if estado != salvo {
-                            // Sem disco, o app segue com o estado em memória.
-                            let _ = estado.salvar(&pasta);
-                        }
-                        publicar(Publicacao { itens, avisos });
+                        ultima = Some((ler(), agora()));
                         proxima = Instant::now() + tempos.intervalo;
                     }
                 }
+                let Some((aparelhos, hora)) = &ultima else {
+                    continue;
+                };
+                let salvo = estado.clone();
+                let (itens, avisos) = nucleo::aplicar(&mut estado, aparelhos, limite, *hora);
+                if estado != salvo {
+                    // Sem disco, o app segue com o estado em memória.
+                    let _ = estado.salvar(&pasta);
+                }
+                publicar(Publicacao { itens, avisos });
             }
         });
         Self(envio)

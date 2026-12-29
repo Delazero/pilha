@@ -3,12 +3,12 @@
 use windows::core::Result;
 
 use super::desenho::{Alinhamento, Area, Fonte, Recursos, Tela, cores};
+use super::pagina::{Alvo, BOTAO, Pagina, barra_rolagem, botao_cheio};
 use super::{silhuetas, textos};
 use crate::config::Visual;
 use crate::modelo::Tipo;
 use crate::nucleo::{Item, Situacao};
 
-const BOTAO: f32 = 44.0;
 const TITULO: Fonte = Fonte::nova(20.0, 600);
 const TITULO_LISTA: Fonte = Fonte::nova(16.0, 600);
 const TIPO: Fonte = Fonte::nova(16.0, 500);
@@ -28,13 +28,6 @@ const CARTAO: f32 = 211.0;
 const LINHA: f32 = 48.0;
 const LINHA_DESCONECTADO: f32 = 40.0;
 const ESPACO_LISTA: f32 = 4.0;
-
-/// Partes clicáveis do painel.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Alvo {
-    Configuracoes,
-    Atualizar,
-}
 
 /// O que o painel mostra em um dado momento.
 pub struct Vista<'a> {
@@ -102,9 +95,8 @@ fn medidas(visual: Visual) -> Medidas {
     }
 }
 
-impl Vista<'_> {
-    /// Tamanho do painel sem limite de altura.
-    pub fn tamanho(&self, recursos: &Recursos) -> (f32, f32) {
+impl Pagina for Vista<'_> {
+    fn tamanho(&self, recursos: &Recursos) -> (f32, f32) {
         let m = medidas(self.visual);
         (
             m.largura,
@@ -112,11 +104,61 @@ impl Vista<'_> {
         )
     }
 
-    /// Quanto dá para rolar quando o painel tem só `altura`.
-    pub fn rolagem_maxima(&self, recursos: &Recursos, altura: f32) -> f32 {
-        (self.tamanho(recursos).1 - altura).max(0.0)
+    fn alvos(&self) -> Vec<(Alvo, Area)> {
+        let m = medidas(self.visual);
+        // Nas silhuetas, o botão avança na margem para o desenho alinhar com os cartões.
+        let x = match self.visual {
+            Visual::Silhuetas => m.largura - 10.0 - BOTAO,
+            Visual::ListaCompacta => m.largura - m.margem - BOTAO,
+        };
+        let mut alvos = vec![(Alvo::Configuracoes, Area::nova(x, m.topo, BOTAO, BOTAO))];
+        if self.itens.is_empty() && !self.lendo {
+            let y = m.conteudo + 2.0 * MENSAGEM.altura_linha() + ESPACO;
+            let area = Area::nova(margem_texto(self.visual), y, 104.0, BOTAO);
+            alvos.push((Alvo::Atualizar, area));
+        }
+        alvos
     }
 
+    fn area_rolavel(&self, altura: f32) -> Area {
+        let m = medidas(self.visual);
+        Area::nova(0.0, m.conteudo, m.largura, altura - m.conteudo - m.margem)
+    }
+
+    fn desenhar(&self, tela: &Tela, altura: f32) -> Result<()> {
+        let m = medidas(self.visual);
+        tela.caixa(
+            Area::nova(0.0, 0.0, m.largura, altura),
+            m.raio,
+            cores::FUNDO,
+        )?;
+
+        let titulo = match self.visual {
+            Visual::Silhuetas => TITULO,
+            Visual::ListaCompacta => TITULO_LISTA,
+        };
+        tela.texto(
+            "Bateria",
+            margem_texto(self.visual),
+            titulo.base_centrada(m.topo + BOTAO / 2.0),
+            200.0,
+            titulo,
+            cores::TEXTO,
+            Alinhamento::Esquerda,
+        )?;
+
+        let visivel = self.area_rolavel(altura);
+        tela.recortar(visivel, || self.conteudo(tela, &m))?;
+        let total = self.altura_conteudo(tela.recursos);
+        barra_rolagem(tela, visivel, m.margem, total, self.rolagem)?;
+        for (alvo, area) in self.alvos() {
+            self.botao(tela, alvo, area)?;
+        }
+        Ok(())
+    }
+}
+
+impl Vista<'_> {
     fn altura_conteudo(&self, recursos: &Recursos) -> f32 {
         if self.itens.is_empty() {
             let texto = 2.0 * MENSAGEM.altura_linha();
@@ -153,61 +195,6 @@ impl Vista<'_> {
                 <= COLUNA - 2.0 * RECHEIO
         };
         if self.itens.iter().all(cabe) { 1 } else { 2 }
-    }
-
-    /// Partes clicáveis, na ordem do Tab.
-    pub fn alvos(&self) -> Vec<(Alvo, Area)> {
-        let m = medidas(self.visual);
-        // Nas silhuetas, o botão avança na margem para o desenho alinhar com os cartões.
-        let x = match self.visual {
-            Visual::Silhuetas => m.largura - 10.0 - BOTAO,
-            Visual::ListaCompacta => m.largura - m.margem - BOTAO,
-        };
-        let mut alvos = vec![(Alvo::Configuracoes, Area::nova(x, m.topo, BOTAO, BOTAO))];
-        if self.itens.is_empty() && !self.lendo {
-            let y = m.conteudo + 2.0 * MENSAGEM.altura_linha() + ESPACO;
-            let area = Area::nova(margem_texto(self.visual), y, 104.0, BOTAO);
-            alvos.push((Alvo::Atualizar, area));
-        }
-        alvos
-    }
-
-    pub fn alvo_em(&self, x: f32, y: f32) -> Option<Alvo> {
-        self.alvos()
-            .into_iter()
-            .find(|(_, area)| area.contem(x, y))
-            .map(|(alvo, _)| alvo)
-    }
-
-    pub fn desenhar(&self, tela: &Tela, altura: f32) -> Result<()> {
-        let m = medidas(self.visual);
-        tela.caixa(
-            Area::nova(0.0, 0.0, m.largura, altura),
-            m.raio,
-            cores::FUNDO,
-        )?;
-
-        let titulo = match self.visual {
-            Visual::Silhuetas => TITULO,
-            Visual::ListaCompacta => TITULO_LISTA,
-        };
-        tela.texto(
-            "Bateria",
-            margem_texto(self.visual),
-            titulo.base_centrada(m.topo + BOTAO / 2.0),
-            200.0,
-            titulo,
-            cores::TEXTO,
-            Alinhamento::Esquerda,
-        )?;
-
-        let visivel = Area::nova(0.0, m.conteudo, m.largura, altura - m.conteudo - m.margem);
-        tela.recortar(visivel, || self.conteudo(tela, &m))?;
-        self.barra_rolagem(tela, &m, visivel)?;
-        for (alvo, area) in self.alvos() {
-            self.botao(tela, alvo, area)?;
-        }
-        Ok(())
     }
 
     fn conteudo(&self, tela: &Tela, m: &Medidas) -> Result<()> {
@@ -416,18 +403,6 @@ impl Vista<'_> {
         )
     }
 
-    fn barra_rolagem(&self, tela: &Tela, m: &Medidas, visivel: Area) -> Result<()> {
-        let total = self.altura_conteudo(tela.recursos);
-        if total <= visivel.altura + 0.5 {
-            return Ok(());
-        }
-        let altura = (visivel.altura * visivel.altura / total).max(24.0);
-        let caminho = visivel.altura - altura;
-        let y = visivel.y + caminho * (self.rolagem / (total - visivel.altura)).clamp(0.0, 1.0);
-        let area = Area::nova(m.largura - m.margem / 2.0 - 2.0, y, 4.0, altura);
-        tela.caixa(area, 2.0, cores::DESCONECTADO)
-    }
-
     fn botao(&self, tela: &Tela, alvo: Alvo, area: Area) -> Result<()> {
         let sobre = self.sobre == Some(alvo);
         match alvo {
@@ -459,25 +434,14 @@ impl Vista<'_> {
                     )?;
                 }
             }
-            Alvo::Atualizar => {
-                let fonte = Fonte::nova(15.0, 500);
-                tela.caixa(area, 10.0, cores::CARGA)?;
-                tela.texto(
-                    "Atualizar",
-                    area.x,
-                    fonte.base_centrada(area.y + BOTAO / 2.0),
-                    area.largura,
-                    fonte,
-                    cores::SOBRE_CARGA,
-                    Alinhamento::Centro,
-                )?;
-            }
+            Alvo::Atualizar => botao_cheio(tela, area, "Atualizar")?,
+            _ => {}
         }
         if self.foco == Some(alvo) {
             // O anel fica dentro do ícone e fora do botão cheio, onde contrasta com o fundo.
             let area = match alvo {
                 Alvo::Configuracoes => area.recuada(4.0),
-                Alvo::Atualizar => area.recuada(-4.0),
+                _ => area.recuada(-4.0),
             };
             tela.borda(area, 12.0, 2.0, false, cores::CARGA)?;
         }
@@ -589,7 +553,7 @@ mod testes {
         };
         let (alvo, area) = vista.alvos()[1];
         assert_eq!(alvo, Alvo::Atualizar);
-        assert_eq!(vista.alvo_em(area.x + 1.0, area.y + 1.0), Some(alvo));
+        assert_eq!(vista.alvo_em(area.x + 1.0, area.y + 1.0, 500.0), Some(alvo));
         vista.lendo = true;
         assert_eq!(vista.alvos().len(), 1);
     }

@@ -3,12 +3,14 @@
 
 use std::path::Path;
 
-use pilha::config::{Bandeja, Visual};
+use pilha::config::{Bandeja, Config, Visual};
 use pilha::modelo::{Carga, Conexao, Leitura, Tipo};
 use pilha::nucleo::{Item, Situacao};
+use pilha::ui::configuracoes::Configuracoes;
 use pilha::ui::desenho::{Recursos, Superficie};
 use pilha::ui::icone;
-use pilha::ui::painel::{Alvo, Vista, ordenar};
+use pilha::ui::pagina::{Alvo, Pagina};
+use pilha::ui::painel::{Vista, ordenar};
 
 const DIA: u64 = 24 * 60 * 60;
 const AGORA: u64 = 20_000 * DIA + 15 * 3600;
@@ -104,6 +106,57 @@ fn main() {
                 let nome = format!("{nome}-{caso}-{}", (escala * 100.0) as i32);
                 gravar(pasta, &nome, &superficie);
             }
+        }
+    }
+
+    let referencia_config = Config {
+        iniciar_com_windows: true,
+        ..Default::default()
+    };
+    let outra = Config {
+        visual: Visual::ListaCompacta,
+        bandeja: Bandeja::Barrinhas,
+        limite: 30,
+        mostrar_desconectados: false,
+        ..Default::default()
+    };
+    for (caso, config, limite, foco, sobre) in [
+        ("referencia", &referencia_config, f32::MAX, None, None),
+        (
+            "outra",
+            &outra,
+            f32::MAX,
+            Some(Alvo::Limite(30)),
+            Some(Alvo::Visual(Visual::Silhuetas)),
+        ),
+        (
+            "rolagem",
+            &outra,
+            300.0,
+            Some(Alvo::MostrarDesconectados),
+            None,
+        ),
+    ] {
+        let mut pagina = Configuracoes {
+            config,
+            rolagem: 0.0,
+            sobre,
+            foco,
+        };
+        let (largura, total) = pagina.tamanho(&recursos);
+        let altura = total.min(limite);
+        pagina.rolagem = pagina.rolagem_maxima(&recursos, altura);
+        for escala in [1.0, 1.5] {
+            let superficie = recursos
+                .desenhar(
+                    (largura * escala).round() as i32,
+                    (altura * escala).round() as i32,
+                    escala,
+                    |tela| pagina.desenhar(tela, altura),
+                )
+                .unwrap();
+            let nome = format!("config-{caso}-{}", (escala * 100.0) as i32);
+            gravar(pasta, &nome, &superficie);
         }
     }
 

@@ -30,20 +30,24 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::Shell::{
-    ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_GETTASKBARPOS, APPBARDATA, NIF_ICON, NIF_MESSAGE,
-    NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NIN_SELECT,
-    NOTIFY_ICON_MESSAGE, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, NOTIFYICONIDENTIFIER,
-    SHAppBarMessage, Shell_NotifyIconGetRect, Shell_NotifyIconW,
+    ABE_BOTTOM, ABE_LEFT, ABE_RIGHT, ABE_TOP, ABM_GETTASKBARPOS, APPBARDATA, NIF_ICON, NIF_INFO,
+    NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIIF_WARNING, NIM_ADD, NIM_DELETE, NIM_MODIFY,
+    NIM_SETVERSION, NIN_BALLOONUSERCLICK, NIN_SELECT, NOTIFY_ICON_MESSAGE, NOTIFYICON_VERSION_4,
+    NOTIFYICONDATAW, NOTIFYICONIDENTIFIER, SHAppBarMessage, Shell_NotifyIconGetRect,
+    Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, Result, w};
 
+use super::configuracoes::Configuracoes;
 use super::desenho::{Recursos, Superficie};
-use super::painel::{self, Alvo, Vista};
+use super::pagina::{Alvo, Pagina};
+use super::painel::{self, Vista};
 use super::{icone, textos};
-use crate::config::{self, Bandeja, Config, Visual};
+use crate::config::{self, Config};
+use crate::inicio;
 use crate::monitor::{Monitor, Publicacao};
-use crate::nucleo::Item;
+use crate::nucleo::{Aviso, Item};
 
 const CLASSE: PCWSTR = w!("PilhaPainel");
 const ID_ICONE: u32 = 1;
@@ -61,11 +65,14 @@ const DISTANCIA_BARRA: f32 = 12.0;
 const DISTANCIA_LATERAL: f32 = 16.0;
 
 const MENU_ATUALIZAR: usize = 1;
-const MENU_SAIR: usize = 2;
-const MENU_SILHUETAS: usize = 3;
-const MENU_LISTA: usize = 4;
-const MENU_MAIS_BAIXO: usize = 5;
-const MENU_BARRINHAS: usize = 6;
+const MENU_CONFIGURACOES: usize = 2;
+const MENU_SAIR: usize = 3;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Aberta {
+    Painel,
+    Configuracoes,
+}
 
 struct App {
     janela: HWND,
@@ -78,6 +85,7 @@ struct App {
     itens: RefCell<Option<Vec<Item>>>,
     icone: Cell<HICON>,
     aberto: Cell<bool>,
+    pagina: Cell<Aberta>,
     rolagem: Cell<f32>,
     escala: Cell<f32>,
     /// Altura do painel aberto, em px a 100%.
@@ -143,6 +151,7 @@ pub fn executar() -> Result<()> {
             itens: RefCell::new(None),
             icone: Cell::default(),
             aberto: Cell::new(false),
+            pagina: Cell::new(Aberta::Painel),
             rolagem: Cell::new(0.0),
             escala: Cell::new(1.0),
             altura: Cell::new(0.0),
@@ -154,6 +163,8 @@ pub fn executar() -> Result<()> {
         // Vive até o fim do laço de mensagens, que é quem usa o ponteiro.
         SetWindowLongPtrW(janela, GWLP_USERDATA, &raw const *app as isize);
         app.atualizar_icone(NIM_ADD);
+        inicio::corrigir_caminho();
+        app.conferir_inicio();
 
         let mut mensagem = MSG::default();
         while GetMessageW(&mut mensagem, None, 0, 0).as_bool() {
@@ -202,13 +213,16 @@ impl App {
         match mensagem {
             WM_ICONE => self.evento_do_icone(wparam, lparam),
             WM_PUBLICACAO => {
+                let mut avisos = Vec::new();
                 for publicacao in self.publicacoes.try_iter() {
                     self.itens.replace(Some(publicacao.itens));
+                    avisos.extend(publicacao.avisos);
                 }
                 self.atualizar_icone(NIM_MODIFY);
+                self.avisar(&avisos);
                 self.redesenhar();
             }
-            WM_MOSTRAR => self.abrir(),
+            WM_MOSTRAR => self.abrir(Aberta::Painel),
             WM_DEVICECHANGE if wparam.0 == DBT_DEVNODES_CHANGED => {
                 self.monitor.dispositivos_mudaram();
                 return Some(LRESULT(1));
@@ -312,9 +326,10 @@ impl App {
                 if self.aberto.get() {
                     self.fechar();
                 } else if !recem_fechado {
-                    self.abrir();
+                    self.abrir(Aberta::Painel);
                 }
             }
+            NIN_BALLOONUSERCLICK => self.abrir(Aberta::Painel),
             WM_CONTEXTMENU => {
                 let x = i32::from(wparam.0 as u16 as i16);
                 let y = i32::from((wparam.0 >> 16) as u16 as i16);
@@ -348,57 +363,14 @@ impl App {
     }
 
     fn menu_do_icone(&self, x: i32, y: i32) {
-        unsafe {
-            let (Ok(menu), Ok(visual)) = (CreatePopupMenu(), CreatePopupMenu()) else {
+        let escolha = unsafe {
+            let Ok(menu) = CreatePopupMenu() else {
                 return;
             };
-            self.opcoes_de_visual(visual);
             let _ = AppendMenuW(menu, MF_STRING, MENU_ATUALIZAR, w!("Atualizar agora"));
-            // O submenu é destruído junto com o menu.
-            let _ = AppendMenuW(menu, MF_POPUP, visual.0 as usize, w!("Configurações"));
+            let _ = AppendMenuW(menu, MF_STRING, MENU_CONFIGURACOES, w!("Configurações"));
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
             let _ = AppendMenuW(menu, MF_STRING, MENU_SAIR, w!("Sair"));
-            self.mostrar_menu(menu, x, y);
-        }
-    }
-
-    /// Provisório: a etapa 4 troca este menu pela tela de configurações.
-    fn opcoes_de_visual(&self, menu: HMENU) {
-        let (visual, bandeja) = {
-            let config = self.config.borrow();
-            (config.visual, config.bandeja)
-        };
-        let opcao = |id, texto, marcada| unsafe {
-            let marca = if marcada { MF_CHECKED } else { MF_UNCHECKED };
-            let _ = AppendMenuW(menu, MF_STRING | marca, id, texto);
-        };
-        opcao(
-            MENU_SILHUETAS,
-            w!("Painel: silhuetas"),
-            visual == Visual::Silhuetas,
-        );
-        opcao(
-            MENU_LISTA,
-            w!("Painel: lista compacta"),
-            visual == Visual::ListaCompacta,
-        );
-        unsafe {
-            let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
-        }
-        opcao(
-            MENU_MAIS_BAIXO,
-            w!("Ícone: só o mais baixo"),
-            bandeja == Bandeja::MaisBaixo,
-        );
-        opcao(
-            MENU_BARRINHAS,
-            w!("Ícone: todos em barrinhas"),
-            bandeja == Bandeja::Barrinhas,
-        );
-    }
-
-    fn mostrar_menu(&self, menu: HMENU, x: i32, y: i32) {
-        let escolha = unsafe {
             // Sem o foco, o menu não fecharia ao clicar fora.
             let _ = SetForegroundWindow(self.janela);
             let escolha = TrackPopupMenu(
@@ -416,14 +388,26 @@ impl App {
         };
         match escolha {
             MENU_ATUALIZAR => self.monitor.atualizar(),
+            MENU_CONFIGURACOES => self.abrir(Aberta::Configuracoes),
             MENU_SAIR => unsafe {
                 let _ = DestroyWindow(self.janela);
             },
-            MENU_SILHUETAS => self.configurar(|c| c.visual = Visual::Silhuetas),
-            MENU_LISTA => self.configurar(|c| c.visual = Visual::ListaCompacta),
-            MENU_MAIS_BAIXO => self.configurar(|c| c.bandeja = Bandeja::MaisBaixo),
-            MENU_BARRINHAS => self.configurar(|c| c.bandeja = Bandeja::Barrinhas),
             _ => {}
+        }
+    }
+
+    /// Uma notificação só, mesmo com vários aparelhos: a seguinte substituiria a anterior.
+    fn avisar(&self, avisos: &[Aviso]) {
+        if avisos.is_empty() {
+            return;
+        }
+        let mut dados = self.dados_do_icone();
+        dados.uFlags = NIF_INFO;
+        dados.dwInfoFlags = NIIF_WARNING;
+        copiar_texto(&mut dados.szInfoTitle, "Pilha");
+        copiar_texto(&mut dados.szInfo, &textos::aviso(avisos));
+        unsafe {
+            let _ = Shell_NotifyIconW(NIM_MODIFY, &dados);
         }
     }
 
@@ -432,24 +416,39 @@ impl App {
         mudar(&mut self.config.borrow_mut());
         // Sem disco, a mudança vale até o app fechar.
         let _ = self.config.borrow().salvar(&self.pasta);
-        self.rolagem.set(0.0);
         self.atualizar_icone(NIM_MODIFY);
         self.redesenhar();
     }
 
+    /// O registro é quem manda: o usuário pode desligar o início pelo Gerenciador de Tarefas.
+    fn conferir_inicio(&self) {
+        let ligado = inicio::ligado();
+        if self.config.borrow().iniciar_com_windows != ligado {
+            self.configurar(|config| config.iniciar_com_windows = ligado);
+        }
+    }
+
     // Painel
 
-    fn abrir(&self) {
-        self.rolagem.set(0.0);
-        self.foco.set(None);
-        self.sobre.set(None);
+    fn abrir(&self, pagina: Aberta) {
         self.aberto.set(true);
-        self.redesenhar();
+        self.mostrar_pagina(pagina);
         unsafe {
             let _ = ShowWindow(self.janela, SW_SHOW);
             let _ = SetForegroundWindow(self.janela);
         }
         self.monitor.atualizar();
+    }
+
+    fn mostrar_pagina(&self, pagina: Aberta) {
+        self.pagina.set(pagina);
+        self.rolagem.set(0.0);
+        self.foco.set(None);
+        self.sobre.set(None);
+        if pagina == Aberta::Configuracoes {
+            self.conferir_inicio();
+        }
+        self.redesenhar();
     }
 
     fn fechar(&self) {
@@ -459,25 +458,34 @@ impl App {
         }
     }
 
-    fn com_vista<T>(&self, usar: impl FnOnce(&Vista) -> T) -> T {
-        let (visual, desconectados) = {
-            let config = self.config.borrow();
-            (config.visual, config.mostrar_desconectados)
-        };
+    fn com_pagina<T>(&self, usar: impl FnOnce(&dyn Pagina) -> T) -> T {
+        let config = self.config.borrow().clone();
+        let (rolagem, sobre, foco) = (self.rolagem.get(), self.sobre.get(), self.foco.get());
+        if self.pagina.get() == Aberta::Configuracoes {
+            return usar(&Configuracoes {
+                config: &config,
+                rolagem,
+                sobre,
+                foco,
+            });
+        }
         let itens = self.itens.borrow();
-        let ordenados =
-            painel::ordenar(visual, itens.as_deref().unwrap_or_default(), desconectados);
+        let ordenados = painel::ordenar(
+            config.visual,
+            itens.as_deref().unwrap_or_default(),
+            config.mostrar_desconectados,
+        );
         let agora = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |tempo| tempo.as_secs());
         usar(&Vista {
-            visual,
+            visual: config.visual,
             itens: &ordenados,
             lendo: itens.is_none(),
             agora: textos::hora_local(agora),
-            rolagem: self.rolagem.get(),
-            sobre: self.sobre.get(),
-            foco: self.foco.get(),
+            rolagem,
+            sobre,
+            foco,
         })
     }
 
@@ -490,13 +498,13 @@ impl App {
         };
         let escala = barra.dpi as f32 / 96.0;
         let limite = altura_disponivel(&barra, escala);
-        let (largura, altura, maxima) = self.com_vista(|vista| {
-            let (largura, total) = vista.tamanho(&self.recursos);
+        let (largura, altura, maxima) = self.com_pagina(|pagina| {
+            let (largura, total) = pagina.tamanho(&self.recursos);
             let altura = total.min(limite);
             (
                 largura,
                 altura,
-                vista.rolagem_maxima(&self.recursos, altura),
+                pagina.rolagem_maxima(&self.recursos, altura),
             )
         });
         self.escala.set(escala);
@@ -507,10 +515,10 @@ impl App {
             cx: (largura * escala).round() as i32,
             cy: (altura * escala).round() as i32,
         };
-        let desenhada = self.com_vista(|vista| {
+        let desenhada = self.com_pagina(|pagina| {
             self.recursos
                 .desenhar(tamanho.cx, tamanho.cy, escala, |tela| {
-                    vista.desenhar(tela, altura)
+                    pagina.desenhar(tela, altura)
                 })
         });
         let Ok(superficie) = desenhada else {
@@ -538,7 +546,8 @@ impl App {
     }
 
     fn rolar(&self, destino: f32) {
-        let maxima = self.com_vista(|v| v.rolagem_maxima(&self.recursos, self.altura.get()));
+        let maxima =
+            self.com_pagina(|pagina| pagina.rolagem_maxima(&self.recursos, self.altura.get()));
         let destino = destino.clamp(0.0, maxima);
         if destino != self.rolagem.replace(destino) {
             self.redesenhar();
@@ -554,26 +563,22 @@ impl App {
                 self.redesenhar();
                 self.monitor.atualizar();
             }
-            Alvo::Configuracoes => unsafe {
-                let Some((_, area)) = self
-                    .com_vista(|vista| vista.alvos())
-                    .into_iter()
-                    .find(|(a, _)| *a == alvo)
-                else {
-                    return;
-                };
-                let mut janela = RECT::default();
-                let _ = GetWindowRect(self.janela, &mut janela);
-                let escala = self.escala.get();
-                if let Ok(menu) = CreatePopupMenu() {
-                    self.opcoes_de_visual(menu);
-                    self.mostrar_menu(
-                        menu,
-                        janela.left + (area.x * escala) as i32,
-                        janela.top + (area.base() * escala) as i32,
-                    );
-                }
-            },
+            Alvo::Configuracoes => self.mostrar_pagina(Aberta::Configuracoes),
+            Alvo::VerPainel => self.mostrar_pagina(Aberta::Painel),
+            Alvo::Visual(visual) => self.configurar(|c| c.visual = visual),
+            Alvo::Bandeja(bandeja) => self.configurar(|c| c.bandeja = bandeja),
+            Alvo::Limite(limite) => {
+                self.configurar(|c| c.limite = limite);
+                self.monitor.mudar_limite(limite);
+            }
+            Alvo::MostrarDesconectados => {
+                self.configurar(|c| c.mostrar_desconectados = !c.mostrar_desconectados);
+            }
+            Alvo::IniciarComWindows => {
+                // Se o registro recusar, a chave continua mostrando o estado real.
+                let _ = inicio::ligar(!self.config.borrow().iniciar_com_windows);
+                self.conferir_inicio();
+            }
         }
     }
 
@@ -586,7 +591,7 @@ impl App {
     }
 
     fn alvo_em(&self, x: f32, y: f32) -> Option<Alvo> {
-        self.com_vista(|vista| vista.alvo_em(x, y))
+        self.com_pagina(|pagina| pagina.alvo_em(x, y, self.altura.get()))
     }
 
     fn passar_mouse(&self, alvo: Option<Alvo>) {
@@ -610,7 +615,7 @@ impl App {
         match tecla {
             VK_ESCAPE => self.fechar(),
             VK_TAB => {
-                let alvos = self.com_vista(|vista| vista.alvos());
+                let alvos = self.com_pagina(|pagina| pagina.alvos());
                 let voltar = unsafe { GetKeyState(i32::from(VK_SHIFT.0)) } < 0;
                 let atual = alvos.iter().position(|(a, _)| Some(*a) == self.foco.get());
                 let proximo = match (atual, voltar) {
@@ -619,12 +624,23 @@ impl App {
                     (Some(i), false) => (i + 1) % alvos.len(),
                     (Some(i), true) => (i + alvos.len() - 1) % alvos.len(),
                 };
-                self.foco.set(Some(alvos[proximo].0));
+                let alvo = alvos[proximo].0;
+                self.foco.set(Some(alvo));
+                let ajuste =
+                    self.com_pagina(|pagina| pagina.ajuste_para_ver(alvo, self.altura.get()));
+                self.rolagem.set(rolagem + ajuste);
                 self.redesenhar();
             }
             VK_RETURN | VK_SPACE => {
                 if let Some(alvo) = self.foco.get() {
+                    let antes = self.pagina.get();
                     self.acionar(alvo);
+                    // Quem navega por teclado não perde o foco ao trocar de tela.
+                    if self.pagina.get() != antes {
+                        let primeiro = self.com_pagina(|pagina| pagina.alvos()[0].0);
+                        self.foco.set(Some(primeiro));
+                        self.redesenhar();
+                    }
                 }
             }
             VK_UP => self.rolar(rolagem - 60.0),

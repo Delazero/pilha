@@ -6,6 +6,7 @@ pub mod config;
 mod dualsense;
 pub mod estado;
 mod hid;
+mod inicio;
 pub mod leitura;
 pub mod modelo;
 pub mod monitor;

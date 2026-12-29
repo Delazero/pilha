@@ -53,6 +53,7 @@ pub mod cores {
     pub const BAIXO_TEXTO: Cor = 0xFFB79C;
     pub const BAIXO_VAZIO: Cor = 0x61404A;
     pub const BAIXO_LINHA: Cor = 0xB4532F;
+    pub const CHAVE_DESLIGADA: Cor = 0xDCE5FA;
     pub const DESCONECTADO: Cor = 0x40507A;
     pub const DESCONECTADO_VAZIO: Cor = 0x1F2B4A;
 }
