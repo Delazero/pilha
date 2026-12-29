@@ -32,6 +32,7 @@ pub struct Item {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Aviso {
+    pub nome: String,
     pub tipo: Tipo,
     pub porcentagem: u8,
 }
@@ -54,6 +55,7 @@ pub fn aplicar(
                 .is_some_and(|registro| registro.avisado);
             if deve_avisar(&mut avisado, leitura, limite) {
                 avisos.push(Aviso {
+                    nome: aparelho.nome.clone(),
                     tipo: aparelho.tipo,
                     porcentagem: leitura.porcentagem,
                 });

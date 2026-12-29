@@ -1,6 +1,7 @@
 //! Núcleo do Pilha: leitura dos aparelhos, estado salvo e regras de aviso.
 
 mod attack_shark;
+mod bateria_hid;
 mod bluetooth;
 pub mod config;
 mod dualsense;

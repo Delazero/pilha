@@ -1,6 +1,6 @@
 # Pilha
 
-Bateria do mouse, do controle, do fone e da caixa de som na bandeja do Windows.
+Bateria do mouse, do controle, do fone e de outros aparelhos sem fio na bandeja do Windows.
 
 ![Painel de silhuetas, lista compacta e configurações do Pilha](docs/telas.png)
 
@@ -20,7 +20,12 @@ O Pilha não acessa a internet e não envia comandos de escrita aos aparelhos. S
 |---|---|
 | Attack Shark X11 | Receptor 2,4 GHz ou cabo |
 | DualSense e DualSense Edge | USB ou Bluetooth |
-| Fones, caixas e outros | Bluetooth, se informarem a bateria ao Windows |
+| Fones, caixas, mouses, teclados e outros | Bluetooth, se informarem a bateria ao Windows |
+| Qualquer aparelho com bateria no padrão HID | Receptor, USB ou Bluetooth |
+
+Os dois últimos casos não dependem da marca: basta o aparelho usar o padrão. A leitura pelo padrão HID foi testada só com simulações, ainda sem um aparelho real.
+
+Muitos mouses, teclados e fones com receptor próprio, como os da Logitech e da Razer, só informam a bateria depois de receber um comando do fabricante. O Pilha não envia comandos, então eles não aparecem por esse receptor. Se o aparelho também tiver Bluetooth, tente por ele. O controle do Xbox com receptor ou cabo informa apenas níveis, sem porcentagem, e também não aparece.
 
 - O DualSense informa a carga em degraus de 10 pontos: 5%, 15%, 25%...
 - Por Bluetooth, o DualSense pode começar em um modo simples, sem bateria. Nesse caso, o Pilha lê um relatório que muda o controle para o modo completo. Se algum jogo estranhar, desligue e ligue o controle.

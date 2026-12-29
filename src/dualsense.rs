@@ -102,7 +102,7 @@ fn esperar(
 }
 
 pub fn ler(hid: &ColecaoHid) -> Aparelho {
-    let bluetooth = hid.caminho_texto.contains("00001124") || hid.caminho_texto.contains("bth");
+    let bluetooth = hid.por_bluetooth();
     let (id, nome) = if hid.pid == PID_EDGE { EDGE } else { PADRAO };
     let mut aparelho = Aparelho {
         id: id.into(),

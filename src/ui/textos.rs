@@ -101,11 +101,20 @@ pub fn linha_desconectado(item: &Item, agora: i64) -> (String, String) {
     )
 }
 
+/// "Fone", "Mouse"... ou o nome, quando o tipo não diz nada.
+fn chamar(tipo: Tipo, nome: &str) -> &str {
+    if tipo == Tipo::Outro {
+        nome
+    } else {
+        tipo.texto()
+    }
+}
+
 /// Dica do ícone. `itens` já vem do menor para o maior.
 pub fn dica(itens: &[Item]) -> String {
     let partes: Vec<String> = itens
         .iter()
-        .map(|item| format!("{} {}", item.tipo.texto(), porcentagem(item)))
+        .map(|item| format!("{} {}", chamar(item.tipo, &item.nome), porcentagem(item)))
         .collect();
     if partes.is_empty() {
         "Pilha: nenhuma bateria lida".into()
@@ -118,7 +127,10 @@ pub fn dica(itens: &[Item]) -> String {
 pub fn aviso(avisos: &[Aviso]) -> String {
     let aparelhos: String = avisos
         .iter()
-        .map(|aviso| format!("{} com {}%. ", aviso.tipo.texto(), aviso.porcentagem))
+        .map(|aviso| {
+            let nome = chamar(aviso.tipo, &aviso.nome);
+            format!("{nome} com {}%. ", aviso.porcentagem)
+        })
         .collect();
     format!("{aparelhos}Carregue logo.")
 }
@@ -130,10 +142,12 @@ mod testes {
     #[test]
     fn aviso_junta_os_aparelhos_da_mesma_leitura() {
         let fone = Aviso {
+            nome: "QCY T43".into(),
             tipo: Tipo::Fone,
             porcentagem: 12,
         };
         let mouse = Aviso {
+            nome: "Attack Shark X11".into(),
             tipo: Tipo::Mouse,
             porcentagem: 9,
         };
@@ -142,9 +156,15 @@ mod testes {
             "Fone com 12%. Carregue logo."
         );
         assert_eq!(
-            aviso(&[fone, mouse]),
+            aviso(&[fone.clone(), mouse]),
             "Fone com 12%. Mouse com 9%. Carregue logo."
         );
+        let outro = Aviso {
+            nome: "Volante".into(),
+            tipo: Tipo::Outro,
+            ..fone
+        };
+        assert_eq!(aviso(&[outro]), "Volante com 12%. Carregue logo.");
     }
 
     #[test]

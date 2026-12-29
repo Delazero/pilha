@@ -14,6 +14,11 @@ use windows_sys::Win32::Devices::Properties::DEVPKEY_Device_ContainerId;
 use windows_sys::Win32::Foundation::DEVPROPKEY;
 use windows_sys::core::GUID;
 
+/// `{00000000-0000-0000-FFFF-FFFFFFFFFFFF}`
+const INTERNO: [u8; 16] = [
+    0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+];
+
 pub struct ListaDispositivos(HDEVINFO);
 
 impl Drop for ListaDispositivos {
@@ -99,6 +104,10 @@ impl ListaDispositivos {
     pub fn container(&self, no: &SP_DEVINFO_DATA) -> Option<String> {
         let bytes = self.propriedade(no, &DEVPKEY_Device_ContainerId)?;
         let bytes: [u8; 16] = bytes.try_into().ok()?;
+        // Valor que o Windows dá a tudo que é interno do computador: não separa aparelhos.
+        if bytes == INTERNO {
+            return None;
+        }
         Some(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
     }
 }

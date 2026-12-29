@@ -159,36 +159,7 @@ fn classificar(nome: &str, classe: Option<u32>) -> Tipo {
             _ => {}
         }
     }
-    let nome = nome.to_lowercase();
-    let contem = |partes: &[&str]| partes.iter().any(|parte| nome.contains(parte));
-    if contem(&["mouse"]) {
-        Tipo::Mouse
-    } else if contem(&["dualsense", "dualshock", "controller", "gamepad", "xbox"]) {
-        Tipo::Controle
-    } else if contem(&["keyboard", "teclado"]) {
-        Tipo::Teclado
-    } else if contem(&[
-        "qcy",
-        "buds",
-        "airpods",
-        "headphone",
-        "headset",
-        "earphone",
-        "fone",
-    ]) {
-        Tipo::Fone
-    } else if contem(&[
-        "jbl go",
-        "jbl flip",
-        "jbl clip",
-        "jbl charge",
-        "speaker",
-        "soundbar",
-    ]) {
-        Tipo::Caixa
-    } else {
-        Tipo::Outro
-    }
+    Tipo::pelo_nome(nome)
 }
 
 /// Lê a característica 0x2A19 direto do aparelho, sem usar o valor guardado pelo Windows.

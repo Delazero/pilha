@@ -15,6 +15,40 @@ pub enum Tipo {
 }
 
 impl Tipo {
+    /// Deduz o tipo pelo nome. `Outro` quando o nome não ajuda.
+    pub fn pelo_nome(nome: &str) -> Tipo {
+        let nome = nome.to_lowercase();
+        let contem = |partes: &[&str]| partes.iter().any(|parte| nome.contains(parte));
+        if contem(&["mouse"]) {
+            Tipo::Mouse
+        } else if contem(&["dualsense", "dualshock", "controller", "gamepad", "xbox"]) {
+            Tipo::Controle
+        } else if contem(&["keyboard", "teclado"]) {
+            Tipo::Teclado
+        } else if contem(&[
+            "qcy",
+            "buds",
+            "airpods",
+            "headphone",
+            "headset",
+            "earphone",
+            "fone",
+        ]) {
+            Tipo::Fone
+        } else if contem(&[
+            "jbl go",
+            "jbl flip",
+            "jbl clip",
+            "jbl charge",
+            "speaker",
+            "soundbar",
+        ]) {
+            Tipo::Caixa
+        } else {
+            Tipo::Outro
+        }
+    }
+
     pub fn texto(self) -> &'static str {
         match self {
             Tipo::Mouse => "Mouse",
