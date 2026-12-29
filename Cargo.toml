@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Bateria dos periféricos no Windows"
+license = "MIT"
 publish = false
 
 [profile.release]
