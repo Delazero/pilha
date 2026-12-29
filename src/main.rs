@@ -8,6 +8,9 @@ use pilha::modelo::{Aparelho, Tipo};
 use pilha::ui::app;
 use windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 
+/// Acompanha o executável mesmo quando ele é distribuído sozinho.
+const LICENCAS: &str = include_str!("../THIRD_PARTY_LICENSES.md");
+
 fn main() -> ExitCode {
     let argumentos: Vec<String> = std::env::args().skip(1).collect();
     if argumentos.is_empty() {
@@ -23,7 +26,15 @@ fn main() -> ExitCode {
         listar();
         return ExitCode::SUCCESS;
     }
-    eprintln!("Uso: pilha            abre na bandeja\n     pilha --listar   mostra as leituras");
+    if argumentos == ["--licencas"] {
+        println!("{LICENCAS}");
+        return ExitCode::SUCCESS;
+    }
+    eprintln!(
+        "Uso: pilha              abre na bandeja\n     \
+         pilha --listar     mostra as leituras\n     \
+         pilha --licencas   mostra as licenças de terceiros"
+    );
     ExitCode::FAILURE
 }
 

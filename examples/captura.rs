@@ -7,7 +7,7 @@ use pilha::config::{Bandeja, Config, Visual};
 use pilha::modelo::{Carga, Conexao, Leitura, Tipo};
 use pilha::nucleo::{Item, Situacao};
 use pilha::ui::configuracoes::Configuracoes;
-use pilha::ui::desenho::{Recursos, Superficie};
+use pilha::ui::desenho::{Area, Recursos, Superficie, cores};
 use pilha::ui::icone;
 use pilha::ui::pagina::{Alvo, Pagina};
 use pilha::ui::painel::{Vista, ordenar};
@@ -158,6 +158,21 @@ fn main() {
             let nome = format!("config-{caso}-{}", (escala * 100.0) as i32);
             gravar(pasta, &nome, &superficie);
         }
+    }
+
+    // Ícone do executável: a bateria do ícone da bandeja sobre o fundo do painel.
+    for tamanho in [16, 20, 24, 32, 48, 64, 256] {
+        let superficie = recursos
+            .desenhar(tamanho, tamanho, tamanho as f32 / 32.0, |tela| {
+                let corpo = Area::nova(10.0, 8.0, 12.0, 18.0);
+                tela.caixa(Area::nova(0.0, 0.0, 32.0, 32.0), 7.0, cores::FUNDO)?;
+                tela.caixa(Area::nova(13.0, 5.0, 6.0, 5.0), 1.5, cores::VAZIO)?;
+                tela.caixa(corpo, 3.0, cores::VAZIO)?;
+                let carga = Area::nova(10.0, 13.0, 12.0, 13.0);
+                tela.recortar(carga, || tela.caixa(corpo, 3.0, cores::CARGA))
+            })
+            .unwrap();
+        gravar(pasta, "app", &superficie);
     }
 
     let cheio = vec![item(Tipo::Mouse, "Mouse", Situacao::Normal, Some(100))];

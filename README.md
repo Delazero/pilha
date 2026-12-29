@@ -44,7 +44,7 @@ O executável fica em `target\release\pilha.exe`. Ele não precisa de instalaç�
 - **Clique direito no ícone:** Atualizar agora, Configurações e Sair.
 - **Teclado, com o painel aberto:** Tab, Enter ou Espaço, setas para rolar e Esc para fechar.
 
-`pilha.exe --listar` mostra no terminal as leituras e os bytes recebidos, o que ajuda a investigar um aparelho que não aparece.
+`pilha.exe --listar` mostra no terminal as leituras e os bytes recebidos, o que ajuda a investigar um aparelho que não aparece. `pilha.exe --licencas` mostra as licenças de terceiros.
 
 ### O ícone não aparece
 
